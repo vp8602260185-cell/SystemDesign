@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preventing Double Booking — System Design Revision Notes</title>
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--ink:#182230;--muted:#5d6b7c;--line:#e3e8ef;--blue:#2457c5;--bluebg:#edf3ff;--green:#137a50;--greenbg:#eaf7f0;--amber:#936000;--amberbg:#fff6df;--red:#b42318;--redbg:#fff0ee;--code:#111827}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.62 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:linear-gradient(130deg,#142c58,#2457c5);color:white;padding:48px 22px 42px}
+.hero,.wrap{max-width:1000px;margin:auto}.eyebrow{text-transform:uppercase;letter-spacing:.13em;font-size:.76rem;font-weight:700;opacity:.8}
+h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.12;margin:.5rem 0 1rem}
+header p{max-width:760px;color:#e4ebff;margin:0;font-size:1.05rem}
+.meta{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px}.pill{border:1px solid #ffffff55;border-radius:999px;padding:5px 11px;font-size:.82rem}
+.wrap{padding:24px 18px 70px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 18px}
+input[type=search]{flex:1;min-width:220px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;font:inherit;background:white}
+button{border:1px solid var(--line);background:white;color:var(--ink);padding:10px 13px;border-radius:9px;font:inherit;cursor:pointer}button:hover{border-color:var(--blue);color:var(--blue)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}nav a{color:var(--blue);background:var(--bluebg);padding:6px 10px;border-radius:8px;text-decoration:none;font-size:.87rem}
+section,.intro{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:23px;margin:16px 0;box-shadow:0 2px 8px #172b4d08}
+h2{font-size:1.45rem;margin:0 0 13px;line-height:1.25}h3{font-size:1.08rem;margin:22px 0 8px}p{margin:8px 0}ul,ol{padding-left:23px}li{margin:5px 0}
+.muted{color:var(--muted)}.callout{padding:13px 15px;border-radius:10px;margin:13px 0;background:var(--bluebg);border-left:4px solid var(--blue)}
+.good{background:var(--greenbg);border-left-color:var(--green)}.warn{background:var(--amberbg);border-left-color:var(--amber)}.danger{background:var(--redbg);border-left-color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.mini{border:1px solid var(--line);border-radius:11px;padding:14px;background:#fff}.mini strong{display:block;margin-bottom:4px}
+.flow{display:flex;flex-direction:column;align-items:stretch;gap:7px;max-width:650px;margin:14px auto}.step{border:1px solid var(--line);border-radius:9px;padding:11px 14px;text-align:center;background:#fff}.arrow{text-align:center;color:var(--muted);line-height:1}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.91em;background:#eef1f6;padding:2px 5px;border-radius:5px}
+pre{background:var(--code);color:#e5e7eb;padding:16px;border-radius:11px;overflow:auto;font-size:.87rem;line-height:1.55}pre code{background:none;color:inherit;padding:0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.94rem}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#f7f9fc}
+.tag{display:inline-block;font-size:.76rem;padding:2px 8px;border-radius:999px;background:var(--greenbg);color:var(--green);font-weight:700}
+details{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff}summary{font-weight:700;cursor:pointer}
+.quiz label{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:7px 0;cursor:pointer}.quiz input{margin-right:8px}.answer{display:none;margin-top:9px;padding:10px;border-radius:8px;background:var(--greenbg)}
+.checklist label{display:flex;gap:9px;align-items:flex-start;margin:9px 0}.checklist input{margin-top:6px}
+footer{text-align:center;color:var(--muted);padding:25px}
+@media print{body{background:white;font-size:11pt}header{background:#18376e!important;print-color-adjust:exact}.wrap{max-width:none;padding:10px}section,.intro{box-shadow:none;break-inside:avoid}nav,.toolbar,.no-print{display:none!important}details{break-inside:avoid}pre{white-space:pre-wrap}}
+</style>
+</head>
+<body>
+<header><div class="hero">
+<div class="eyebrow">System Design Interview Notes</div>
+<h1>Preventing Double Booking</h1>
+<p>A practical revision guide to concurrent reservations, MySQL locking, temporary holds, payment consistency, idempotency, the Transactional Outbox, Kafka workers and reconciliation.</p>
+<div class="meta"><span class="pill">Stack: FastAPI + MySQL</span><span class="pill">InnoDB</span><span class="pill">Intermediate → Production concepts</span></div>
+</div></header>
+<main class="wrap">
+<div class="toolbar no-print">
+<input id="search" type="search" placeholder="Search these notes (e.g. SKIP LOCKED, webhook, expiry)…" aria-label="Search notes">
+<button onclick="window.print()">Print / Save as PDF</button>
+<button onclick="document.querySelectorAll('details').forEach(x=>x.open=true)">Expand all</button>
+<button onclick="document.querySelectorAll('details').forEach(x=>x.open=false)">Collapse all</button>
+</div>
+<nav class="no-print">
+<a href="#overview">Overview</a><a href="#race">Race conditions</a><a href="#locking">Locking</a><a href="#holds">Seat holds</a><a href="#payment">Payments</a><a href="#idempotency">Idempotency</a><a href="#outbox">Outbox + Kafka</a><a href="#workers">Workers</a><a href="#reconcile">Reconciliation</a><a href="#interview">Interview recap</a><a href="#quiz">Self-test</a>
+</nav>
+<div class="intro" id="overview">
+<h2>1. The problem in one sentence</h2>
+<p>Two or more users may try to reserve the same seat at nearly the same time. The system must guarantee that <strong>at most one valid booking owns a particular seat for a particular show</strong>.</p>
+<div class="callout good"><strong>Core invariant:</strong> A seat for a show can have at most one current owner/confirmed booking. Enforce this at the database transaction and constraint level—not only with application code or a Redis lock.</div>
+<div class="grid">
+<div class="mini"><strong>Consistency</strong><span class="muted">No two users successfully own the same seat.</span></div>
+<div class="mini"><strong>Availability</strong><span class="muted">A failed or expired hold eventually becomes bookable again.</span></div>
+<div class="mini"><strong>Reliability</strong><span class="muted">Payments and events can recover from retries, crashes and delayed messages.</span></div>
+</div>
+<h3>Technology choices in this learning path</h3>
+<p><strong>Python + FastAPI + MySQL 8 (InnoDB)</strong>, SQLAlchemy 2.x, Redis where useful, Kafka for asynchronous events, and Pytest for concurrency tests. The connection/setup basics are intentionally omitted.</p>
+</div>
+
+<section id="race">
+<h2>2. Race conditions: why check-then-update fails</h2>
+<p>A naive implementation performs a read and a write as separate unprotected operations:</p>
+<pre><code>-- Both User A and User B can read AVAILABLE
+SELECT status FROM seats WHERE id = 10;
+
+-- Both may then attempt this
+UPDATE seats SET status = 'BOOKED' WHERE id = 10;</code></pre>
+<p>Possible interleaving:</p>
+<table><thead><tr><th>Time</th><th>User A</th><th>User B</th></tr></thead><tbody>
+<tr><td>1</td><td>Reads AVAILABLE</td><td></td></tr><tr><td>2</td><td></td><td>Reads AVAILABLE</td></tr><tr><td>3</td><td>Updates to BOOKED</td><td></td></tr><tr><td>4</td><td></td><td>Updates to BOOKED</td></tr></tbody></table>
+<div class="callout danger"><strong>Race condition:</strong> correctness depends on the timing/interleaving of concurrent operations. A separate SELECT followed by UPDATE is unsafe unless protected by a transaction/locking strategy or replaced with an atomic conditional update.</div>
+<h3>Atomic conditional update alternative</h3>
+<pre><code>UPDATE seats
+SET status = 'BOOKED'
+WHERE id = 10
+  AND status = 'AVAILABLE';
+
+-- Check affected rows:
+-- 1 = this request changed the seat
+-- 0 = it was no longer available</code></pre>
+<p>This is a useful atomic compare-and-set pattern. For a booking with holds, ownership, expiry and a booking record, a transaction with row locking is often easier to extend and reason about.</p>
+</section>
+
+<section id="locking">
+<h2>3. Database locking strategies</h2>
+<div class="grid">
+<div class="mini"><strong>Pessimistic locking</strong><p>Assume contention may happen. Lock the row before checking and changing it.</p><code>SELECT ... FOR UPDATE</code></div>
+<div class="mini"><strong>Optimistic locking</strong><p>Assume conflicts are less frequent. Use a version number and detect a concurrent change on update.</p><code>WHERE version = expected</code></div>
+</div>
+<h3>Pessimistic locking in MySQL</h3>
+<pre><code>START TRANSACTION;
+
+SELECT id, status, hold_expires_at
+FROM seats
+WHERE id = 10 AND show_id = 1
+FOR UPDATE;
+
+-- Validate the current state, then update/insert booking.
+
+COMMIT;</code></pre>
+<ul><li>InnoDB takes a lock for the selected row(s), subject to the query, indexes and isolation level.</li><li>A conflicting transaction generally waits; after the first transaction commits, it reads the current committed state according to the transaction semantics.</li><li>Keep the transaction short. Do not call a payment gateway or Kafka while holding database locks.</li><li>Configure lock-wait and transaction timeouts; handle deadlocks and retry only safe transactions.</li></ul>
+<h3>Optimistic locking example</h3>
+<pre><code>UPDATE seats
+SET status = 'HELD',
+    version = version + 1
+WHERE id = 10
+  AND status = 'AVAILABLE'
+  AND version = 7;
+
+-- One affected row = update won.
+-- Zero affected rows = state/version changed.</code></pre>
+<table><thead><tr><th>Situation</th><th>Potential fit</th></tr></thead><tbody><tr><td>High contention on a popular seat</td><td>Pessimistic locking or atomic conditional update</td></tr><tr><td>Conflicts uncommon, many independent edits</td><td>Optimistic locking</td></tr></tbody></table>
+<div class="callout warn"><strong>Important:</strong> Atomicity and explicit row locking are related but not identical. An atomic conditional UPDATE can safely decide a winner without a separate manual SELECT FOR UPDATE. Choose one coherent strategy for each operation.</div>
+</section>
+
+<section id="holds">
+<h2>4. Temporary reservations (seat holds)</h2>
+<p>Do not keep a database transaction/row lock open while a customer completes payment. Instead, commit a short-lived hold.</p>
+<div class="flow">
+<div class="step">AVAILABLE</div><div class="arrow">↓ reserve transaction</div>
+<div class="step">HELD (owner + expiry timestamp)</div><div class="arrow">↓ verified payment and valid hold</div>
+<div class="step">BOOKED</div>
+<div class="arrow">↘ payment fails or hold expires</div><div class="step">AVAILABLE again</div>
+</div>
+<p>Example: User A holds A10 for five minutes. While the hold is valid, User B cannot reserve it. If the hold expires, a later reservation request can safely take over the seat.</p>
+<h3>Recommended data model (conceptual)</h3>
+<table><thead><tr><th>Table</th><th>Important fields</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>shows</code></td><td>id, movie_name, show_time</td><td>Show metadata</td></tr>
+<tr><td><code>seats</code></td><td>id, show_id, seat_number, status, held_by, hold_expires_at</td><td>Current state of a seat for a show</td></tr>
+<tr><td><code>bookings</code></td><td>id, seat_id, user_id, status, expires_at, created_at</td><td>Reservation/booking history</td></tr>
+<tr><td><code>payments</code></td><td>id, booking_id, gateway_payment_id, amount, status</td><td>Payment lifecycle and gateway reference</td></tr>
+<tr><td><code>outbox_events</code></td><td>id, event_type, aggregate_id, payload, status</td><td>Reliable event publication</td></tr>
+</tbody></table>
+<pre><code>-- Prevent duplicate seat labels for one show
+ALTER TABLE seats
+ADD CONSTRAINT uq_show_seat UNIQUE (show_id, seat_number);</code></pre>
+<p>Use InnoDB, foreign keys, appropriate indexes, and consistent UTC timestamps. A unique show/seat constraint prevents duplicate seat definitions; it does not by itself prevent two active booking-history rows. The seat row's transactional state/ownership is the serialization point.</p>
+<h3>Expiry handling: use both approaches</h3>
+<ul><li><strong>On-demand validation:</strong> every reserve/confirm operation checks status and expiry. This is essential; correctness must not depend on a scheduler running on time.</li><li><strong>Background cleanup:</strong> a worker marks expired holds and related booking records expired, making cleanup and reporting easier.</li></ul>
+<div class="callout good"><strong>Rule:</strong> The booking API must treat an expired hold as expired even if the cleanup job has not run yet. The cleanup job is housekeeping, not the correctness mechanism.</div>
+</section>
+
+<section id="payment">
+<h2>5. Payment is a separate state machine</h2>
+<p>A successful payment does not automatically mean a booking can be confirmed. The backend must verify that the payment belongs to the booking, is genuine, and that the booking still owns a valid hold.</p>
+<h3>Booking lifecycle</h3>
+<pre><code>HELD
+ ├── valid hold + verified payment success → CONFIRMED
+ ├── hold expires → EXPIRED
+ └── payment failure / cancellation → RELEASED or EXPIRED</code></pre>
+<h3>Payment lifecycle (simplified)</h3>
+<pre><code>PENDING → SUCCESS
+        → FAILED
+
+Captured payment that cannot be matched to a valid booking:
+REFUND_REQUIRED → REFUND_PENDING → REFUNDED</code></pre>
+<h3>Correct high-level flow</h3>
+<ol>
+<li>Frontend requests a seat hold.</li><li>FastAPI authenticates/authorizes the user and validates the request.</li><li>MySQL transaction locks the seat row, checks status/expiry, creates a hold and commits.</li><li>Backend returns booking/hold details. Payment is initiated outside the seat-locking transaction.</li><li>Payment provider processes payment and sends a signed webhook.</li><li>Webhook handler verifies signature, gateway payment ID, amount, currency and booking association.</li><li>In a new MySQL transaction, lock the relevant booking/seat rows and confirm only if the same user still owns a valid hold.</li><li>Insert a booking-confirmed outbox event in that same transaction.</li></ol>
+<div class="callout danger"><strong>Do not hold a MySQL row lock while calling the payment provider.</strong> External calls can be slow or time out. Commit the hold first; process payment outside the transaction.</div>
+<h3>Late payment example</h3>
+<table><thead><tr><th>Time</th><th>Event</th></tr></thead><tbody><tr><td>04:50</td><td>User A starts payment; hold still valid.</td></tr><tr><td>05:00</td><td>A's hold expires.</td></tr><tr><td>05:05</td><td>User B successfully obtains a new hold on the seat.</td></tr><tr><td>05:10</td><td>A's payment capture succeeds.</td></tr></tbody></table>
+<p>Do not confirm A's booking or take the seat away from B. Record the captured payment and initiate a refund/compensation workflow. If the gateway only authorized (not captured) the payment, void/cancel the authorization where supported instead of refunding a capture.</p>
+</section>
+
+<section id="idempotency">
+<h2>6. Idempotency: safe retries and duplicate webhooks</h2>
+<p>Payment providers may retry webhook delivery. A client may retry an API call after a timeout even though the first request succeeded. The system must make repeated processing produce one logical business result.</p>
+<ul><li>Give each provider payment a unique gateway payment ID.</li><li>Store webhook/event IDs with a unique constraint to deduplicate deliveries.</li><li>Use a stable idempotency key for payment/refund API retries (same logical operation, same key).</li><li>Make booking transitions conditional: only HELD → CONFIRMED once, and only for the matching owner/booking.</li><li>Record processing outcome so duplicates can receive a successful acknowledgement without repeating side effects.</li></ul>
+<pre><code>CREATE TABLE processed_webhooks (
+    provider_event_id VARCHAR(150) PRIMARY KEY,
+    processed_at DATETIME NOT NULL
+);
+
+-- Also enforce uniqueness on the provider's payment identifier:
+ALTER TABLE payments
+ADD UNIQUE KEY uq_gateway_payment (gateway_payment_id);</code></pre>
+<div class="callout warn"><strong>Race-safe implementation:</strong> a “SELECT then INSERT” duplicate check alone is insufficient under concurrency. Let a unique constraint arbitrate concurrent inserts, catch the duplicate-key case, and ensure the payment/booking state transition is in the same database transaction.</div>
+</section>
+
+<section id="outbox">
+<h2>7. Transactional Outbox + Kafka</h2>
+<p>Problem: MySQL commits a booking, but Kafka is unavailable. If the application tries to write MySQL and publish to Kafka as two independent actions, one can succeed while the other fails.</p>
+<div class="flow">
+<div class="step">One MySQL transaction</div><div class="arrow">↓</div>
+<div class="step">Update booking to CONFIRMED</div><div class="arrow">+</div>
+<div class="step">Insert BOOKING_CONFIRMED row into outbox</div><div class="arrow">↓</div>
+<div class="step">COMMIT both together</div><div class="arrow">↓</div>
+<div class="step">Background publisher reads pending outbox events</div><div class="arrow">↓</div>
+<div class="step">Publish to Kafka, then mark published</div>
+</div>
+<p>If Kafka is down for ten minutes, the booking remains confirmed and the outbox event remains pending for retry. This avoids losing the event due to a failure between the database commit and event publication.</p>
+<div class="callout warn"><strong>At-least-once delivery:</strong> publisher may send to Kafka successfully and crash before marking the row published. It may publish again after restart. Consumers must be idempotent.</div>
+<h3>Outbox worker coordination</h3>
+<p>With multiple workers, MySQL 8 supports <code>FOR UPDATE SKIP LOCKED</code> to let workers claim different rows without waiting on rows another worker has locked.</p>
+<pre><code>START TRANSACTION;
+
+SELECT id, event_type, payload
+FROM outbox_events
+WHERE status = 'PENDING'
+ORDER BY id
+LIMIT 10
+FOR UPDATE SKIP LOCKED;
+
+-- Claim selected rows in this transaction, e.g.
+-- status = 'PROCESSING', lease_until = UTC_TIMESTAMP() + INTERVAL 60 SECOND
+
+COMMIT;
+
+-- Publish outside the DB transaction.
+-- After broker acknowledgement, mark PUBLISHED.</code></pre>
+<p>Use a lease/claim timeout so work can be recovered if a worker crashes. Do not keep row locks open during network calls to Kafka. Handle the crash-after-publish-before-mark case with consumer idempotency.</p>
+</section>
+
+<section id="workers">
+<h2>8. Multiple workers, leases and SKIP LOCKED</h2>
+<p><code>SKIP LOCKED</code> is useful for queue-like tables such as outbox events and reconciliation jobs. A typical worker:</p>
+<ol><li>Starts a short transaction.</li><li>Selects due PENDING jobs with <code>FOR UPDATE SKIP LOCKED</code>.</li><li>Marks them PROCESSING, sets a lease expiry and increments attempt count.</li><li>Commits the claim.</li><li>Performs external work outside the transaction.</li><li>Marks success or schedules retry in a new transaction.</li></ol>
+<p>If a worker crashes, a recovery process can reclaim PROCESSING jobs whose lease expired. Make the state update conditional so two recovery workers cannot claim the same job at once.</p>
+<div class="callout good"><strong>Remember the difference:</strong><br><code>SKIP LOCKED</code> coordinates which worker claims a row. Idempotency prevents duplicate business effects if work is delivered or executed more than once. You generally need both.</div>
+</section>
+
+<section id="reconcile">
+<h2>9. Payment reconciliation: recover missing webhooks</h2>
+<p>High availability solves server-instance failure, but it does not guarantee that every external webhook is delivered or processed. A payment may be captured while the booking service never receives the event.</p>
+<h3>Reconciliation worker</h3>
+<ol><li>Find stale PENDING payments or payments whose outcome is unknown.</li><li>Claim each reconciliation job safely using a lease/row lock.</li><li>Query the payment provider using the stored gateway payment ID.</li><li>Verify the provider's authoritative payment status.</li><li>If captured and the hold is still valid, confirm the booking transactionally.</li><li>If captured but the hold is no longer valid or the seat belongs to another user, initiate a refund/void workflow.</li><li>If failed, mark payment failed and ensure the hold is released/expired.</li><li>If still pending/unknown, schedule another lookup with bounded exponential backoff.</li></ol>
+<table><thead><tr><th>Gateway result</th><th>Action</th></tr></thead><tbody><tr><td>SUCCESS / captured</td><td>Confirm only if hold ownership and validity still pass; otherwise refund/compensate.</td></tr><tr><td>FAILED</td><td>Mark failed; release/expire hold according to policy.</td></tr><tr><td>PENDING</td><td>Retry lookup later; do not assume failure.</td></tr><tr><td>UNKNOWN / provider unavailable</td><td>Retry with backoff; alert/reconcile if unresolved.</td></tr></tbody></table>
+<h3>Retry and DLQ</h3>
+<p>Exponential backoff example: 1s → 2s → 4s → 8s → 16s, usually with jitter and a maximum delay. After a bounded number of attempts, move the job to a DLQ/failed state and alert an operator. Keep unresolved financial records visible for later/manual reconciliation.</p>
+<div class="callout danger"><strong>Do not refund merely because a seat hold expired.</strong> First establish whether the gateway actually captured funds. If payment is still pending, continue reconciliation; if captured, refund only when the booking cannot legitimately be confirmed. Refund calls themselves need idempotency keys and their own retry/reconciliation lifecycle.</div>
+</section>
+
+<section id="architecture">
+<h2>10. End-to-end architecture recap</h2>
+<div class="flow">
+<div class="step"><strong>Frontend</strong><br><span class="muted">Select show and seat</span></div><div class="arrow">↓</div>
+<div class="step"><strong>API Gateway / Load Balancer</strong><br><span class="muted">Routing, rate limiting, TLS; authentication may be here and/or in service</span></div><div class="arrow">↓</div>
+<div class="step"><strong>FastAPI Booking Service</strong><br><span class="muted">Authentication, authorization, validation</span></div><div class="arrow">↓</div>
+<div class="step"><strong>MySQL transaction</strong><br><span class="muted">Lock seat → validate → create HELD reservation → commit</span></div><div class="arrow">↓</div>
+<div class="step"><strong>Payment Provider</strong><br><span class="muted">Customer payment outside DB transaction</span></div><div class="arrow">↓</div>
+<div class="step"><strong>Signed Payment Webhook</strong><br><span class="muted">Verify event and deduplicate</span></div><div class="arrow">↓</div>
+<div class="step"><strong>MySQL transaction</strong><br><span class="muted">Validate hold → confirm booking + insert outbox event</span></div><div class="arrow">↓</div>
+<div class="step"><strong>Outbox Publisher → Kafka</strong><br><span class="muted">Retry event publication; consumers are idempotent</span></div><div class="arrow">↓</div>
+<div class="step"><strong>Notification / downstream services</strong><br><span class="muted">Email, SMS, push, analytics</span></div>
+</div>
+<p><strong>Supporting components:</strong> Redis can be used for caching, rate limiting or carefully designed coordination. It should not be the sole source of truth for seat ownership; MySQL enforces the final booking invariant.</p>
+<p><strong>High availability:</strong> If one stateless API instance crashes, the load balancer routes new requests to healthy instances. But this does not solve lost webhooks, payment uncertainty or background-job failures; retries and reconciliation are still required.</p>
+</section>
+
+<section id="interview">
+<h2>11. Interview-ready talking points</h2>
+<details open><summary>Why not rely only on Redis locks?</summary><p>A Redis lock can coordinate requests, but lock expiry, network partitions and process pauses can create edge cases. MySQL is the durable source of truth for seat state. Use database constraints and transactions to enforce the invariant; add Redis only when it solves a measured need.</p></details>
+<details><summary>Why not keep the DB transaction open during payment?</summary><p>Payment providers are external and can be slow or unavailable. Holding a row lock during network I/O increases contention and deadlock risk. Commit a temporary hold first; process payment separately.</p></details>
+<details><summary>Why use both a scheduler and expiry checks?</summary><p>The scheduler performs cleanup, but can run late or fail. The booking path must check the expiry timestamp itself so correctness does not depend on scheduler timing.</p></details>
+<details><summary>Why is payment SUCCESS different from booking CONFIRMED?</summary><p>Payment may arrive after the hold expires or after another user obtains the seat. Booking confirmation requires a valid hold and matching ownership; otherwise compensate/refund a captured payment.</p></details>
+<details><summary>What does the Outbox solve?</summary><p>It atomically commits the business change and the intent to publish an event in one database transaction. It does not provide exactly-once delivery; consumers must handle duplicates.</p></details>
+<details><summary>What does SKIP LOCKED solve?</summary><p>It lets multiple workers claim different queue rows without blocking on rows already locked by another worker. A durable claim/lease and idempotent processing are still needed.</p></details>
+<details><summary>How do you recover a lost payment webhook?</summary><p>A reconciliation worker finds stale/unknown payments and queries the provider's payment-status API using the gateway reference. It then applies the correct idempotent state transition or refund workflow.</p></details>
+<h3>Useful phrases in an interview</h3>
+<ul><li>“MySQL is the source of truth for seat ownership.”</li><li>“I acquire the row lock before checking availability.”</li><li>“I keep the transaction short and never call the payment gateway while holding the lock.”</li><li>“A hold has an explicit expiry; the request path validates expiry even if cleanup is delayed.”</li><li>“Payment success does not imply booking confirmation.”</li><li>“The outbox gives atomic persistence of business state and event intent; delivery is at least once.”</li><li>“Consumers and external payment/refund operations are idempotent.”</li><li>“Reconciliation recovers from missing webhooks and uncertain payment outcomes.”</li></ul>
+</section>
+
+<section id="quiz">
+<h2>12. Quick self-test</h2>
+<p class="muted">Try answering before revealing each explanation.</p>
+<div class="quiz">
+<details><summary>1. Why is SELECT then UPDATE unsafe without concurrency control?</summary><div class="answer" style="display:block">Two concurrent requests can both read AVAILABLE before either update occurs. Use a transaction/row lock or atomic conditional update.</div></details>
+<details><summary>2. When should SELECT FOR UPDATE happen?</summary><div class="answer" style="display:block">Inside the transaction, before checking and changing the seat state. Lock first, then validate current state.</div></details>
+<details><summary>3. Should a DB lock remain held while a user pays?</summary><div class="answer" style="display:block">No. Commit a temporary hold, then call the payment provider outside the transaction.</div></details>
+<details><summary>4. What if payment succeeds after the hold expires and another user owns the seat?</summary><div class="answer" style="display:block">Do not confirm the expired booking or displace the new owner. If funds were captured, initiate a refund/compensation workflow.</div></details>
+<details><summary>5. Why are unique constraints needed for webhook/payment IDs?</summary><div class="answer" style="display:block">They provide a database-enforced deduplication boundary, including when duplicate requests arrive concurrently.</div></details>
+<details><summary>6. Kafka is down after booking commit. What happens?</summary><div class="answer" style="display:block">The booking remains committed. The outbox event remains pending and a publisher retries later.</div></details>
+<details><summary>7. Does SKIP LOCKED guarantee no duplicate event delivery?</summary><div class="answer" style="display:block">No. It coordinates row claiming between workers. A crash after publishing but before marking published can cause a duplicate. Consumers must be idempotent.</div></details>
+<details><summary>8. What if a payment webhook never arrives?</summary><div class="answer" style="display:block">A reconciliation worker queries the payment provider for stale/unknown payment records and applies the verified result safely.</div></details>
+<details><summary>9. Should every expired hold trigger a refund?</summary><div class="answer" style="display:block">No. First query/verify the actual payment status. Refund only if funds were captured and the booking cannot be honored.</div></details>
+<details><summary>10. What happens if one API server crashes?</summary><div class="answer" style="display:block">A load balancer can route new requests to healthy instances, assuming stateless services and shared durable state. This does not by itself recover missed webhooks or jobs.</div></details>
+</div>
+</section>
+
+<section class="checklist" id="revision">
+<h2>13. Revision checklist</h2>
+<p>Use this before an interview or when revisiting the topic.</p>
+<label><input type="checkbox"> I can explain the race condition with two concurrent users.</label>
+<label><input type="checkbox"> I can explain atomic conditional UPDATE versus SELECT FOR UPDATE.</label>
+<label><input type="checkbox"> I understand pessimistic and optimistic locking trade-offs.</label>
+<label><input type="checkbox"> I can describe AVAILABLE → HELD → BOOKED / EXPIRED.</label>
+<label><input type="checkbox"> I know why expiry must be checked in the booking request path.</label>
+<label><input type="checkbox"> I can explain why payment is outside the seat-locking transaction.</label>
+<label><input type="checkbox"> I understand late payment and refund/void compensation.</label>
+<label><input type="checkbox"> I can explain idempotency for API retries and webhooks.</label>
+<label><input type="checkbox"> I can explain the Transactional Outbox and at-least-once delivery.</label>
+<label><input type="checkbox"> I understand SKIP LOCKED, worker leases and consumer idempotency.</label>
+<label><input type="checkbox"> I can explain payment reconciliation and bounded retries/DLQ.</label>
+<label><input type="checkbox"> I can draw and explain the complete architecture.</label>
+</section>
+<footer>Personal revision notes • Preventing Double Booking • FastAPI + MySQL</footer>
+</main>
+<script>
+const search=document.getElementById('search');
+search.addEventListener('input',()=>{
+ const q=search.value.trim().toLowerCase();
+ document.querySelectorAll('main section, main .intro').forEach(el=>{
+   el.style.display=(!q||el.innerText.toLowerCase().includes(q))?'':'none';
+ });
+});
+</script>
+</body></html>
